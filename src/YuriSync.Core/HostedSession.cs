@@ -19,23 +19,30 @@ namespace YuriSync.Core
         bool TryReceive(out int from, out byte[] data);
     }
 
+    /// <summary>支持不可靠通道的房主链路。可靠消息在各自连接上有序，实时消息可以丢失和乱序。</summary>
+    public interface IRealtimeHostedLink : IHostedLink
+    {
+        void Send(int to, byte[] data, bool realtime);
+        bool TryReceive(out int from, out byte[] data, out bool realtime);
+        double RttMs { get; }
+    }
+
     /// <summary>单线程多席普通桌。每席独立收件、回执和离线处理。已离开的席位不再分配给别人。</summary>
     public sealed class HostedSession<TAction, TView> : IDisposable where TAction : notnull
     {
-        public sealed class Request
+        public sealed class Request : RoomCommand<TAction>
         {
             public string Room { get; set; } = "";
-            public long Sequence { get; set; } = -1;
-            public TAction Action { get; set; } = default!;
         }
 
         public sealed class Delivery
         {
             public string Room { get; set; } = "";
-            public Frame<TView> Frame { get; set; } = default!;
+            public Frame<TView>? Frame { get; set; }
+            public MotionFrame? Motion { get; set; }
         }
 
-        private sealed class Sink : IPeer<TView>
+        private sealed class Sink : IPeer<TView>, IMotionPeer
         {
             private readonly HostedSession<TAction, TView> owner;
             public readonly Queue<byte[]> Outbox = new();
@@ -48,7 +55,15 @@ namespace YuriSync.Core
                 if (data.Length > FrameLimit) throw new InvalidDataException("快照超过上限。");
                 Outbox.Enqueue(data);
             }
-            public void Close() { Closed = true; Outbox.Clear(); }
+            public byte[]? Position;
+            public void PostMotion(MotionFrame frame)
+            {
+                if (Closed) return;
+                var data = owner.codec.Write(new Delivery { Room = owner.key, Motion = frame });
+                if (data.Length > FrameLimit) throw new InvalidDataException("移动帧超过上限。");
+                Position = data;
+            }
+            public void Close() { Closed = true; Outbox.Clear(); Position = null; }
         }
 
         private const int FrameLimit = 256 * 1024, RequestLimit = 16 * 1024;
@@ -62,7 +77,9 @@ namespace YuriSync.Core
         private string key = "";
         private int seat = -1;
         private bool disposed, started;
-        private long pending;
+        private long pending, lastTick = -1;
+        public NetworkStats Stats { get; } = new NetworkStats();
+        public event Action<MotionFrame>? Moved;
         private double opened, received, sent;
         public Frame<TView>? Current { get; private set; }
         public event Action<Frame<TView>>? Received;
@@ -116,7 +133,24 @@ namespace YuriSync.Core
         {
             var data = codec.Write(new Request { Room = key, Sequence = sequence, Action = action });
             if (data.Length > RequestLimit) throw new InvalidDataException("请求超过上限。");
-            link.Send(0, data);
+            Transmit(0, data, false);
+        }
+
+        private void Transmit(int target, byte[] bytes, bool realtime)
+        {
+            if (link is IRealtimeHostedLink channels) channels.Send(target, bytes, realtime);
+            else link.Send(target, bytes);
+            Stats.Count(true, realtime, bytes.Length);
+        }
+
+        public bool Move(MotionInput input)
+        {
+            if (!Online || Current!.Finished || !input.Valid()) return false;
+            if (seat == 0) return room!.SubmitMotion(0, peers[0]!, input);
+            var bytes = codec.Write(new Request { Room = key, Sequence = 0, Input = input });
+            if (bytes.Length > RequestLimit) throw new InvalidDataException("移动请求超过上限。");
+            Transmit(0, bytes, !input.Jump);
+            return true;
         }
 
         public bool Submit(TAction action)
@@ -133,7 +167,7 @@ namespace YuriSync.Core
             return true;
         }
 
-        private void Accept(int from, byte[] data)
+        private void Accept(int from, byte[] data, bool realtime)
         {
             if (from <= 0 || from >= peers.Length || !link.Present(from)) return;
             Request? request;
@@ -144,18 +178,34 @@ namespace YuriSync.Core
             }
             if (request != null && request.Room == key)
             {
-                if (!started && request.Sequence == 0 && peers[from] == null) { Join(from); return; }
-                if (request.Sequence > 0 && request.Action != null && peers[from] is Sink peer &&
+                if (request.Input is MotionInput input)
+                {
+                    if (request.Sequence == 0 && !(realtime && input.Jump) && peers[from] is Sink target &&
+                        room!.SubmitMotion(from, target, input)) return;
+                }
+                else if (realtime) { link.Drop(from); Leave(from); return; }
+                else if (!started && request.Sequence == 0 && peers[from] == null) { Join(from); return; }
+                else if (request.Sequence > 0 && request.Action != null && peers[from] is Sink peer &&
                     room!.Submit(from, peer, request.Sequence, request.Action)) return;
             }
             link.Drop(from);
             Leave(from);
         }
 
-        private void Receive(byte[] data)
+        private void Receive(byte[] data, bool realtime = false)
         {
             if (data.Length > FrameLimit) throw new InvalidDataException("快照超过上限。");
             var packet = codec.Read<Delivery>(data);
+            if (packet?.Motion is MotionFrame motion)
+            {
+                if (packet.Room != key || packet.Frame != null || motion.Seat != seat || motion.Tick < 0)
+                    throw new InvalidDataException("移动帧与当前房间不符。");
+                if (Current == null || motion.Tick <= lastTick) { Stats.StaleFrames++; return; }
+                lastTick = motion.Tick;
+                Moved?.Invoke(motion);
+                return;
+            }
+            if (realtime) throw new InvalidDataException("局面必须通过可靠通道传输。");
             var f = packet?.Frame;
             if (packet == null || packet.Room != key || f == null || f.Seat != seat || f.View == null ||
                 f.Next < 1 || f.Version < 0 || !(f.Time >= 0) || double.IsInfinity(f.Time) ||
@@ -193,10 +243,18 @@ namespace YuriSync.Core
                 (seat != 0 && !link.Present(0))) throw new IOException("房间已变更或房主离开。");
             if ((Current == null && clock.Seconds - opened > 40) || (Pending && clock.Seconds - sent > 20))
                 throw new IOException("房间应答超时。");
-            for (int i = 0; i < 64 && link.TryReceive(out int from, out var data); i++)
+            var channels = link as IRealtimeHostedLink;
+            if (channels != null) Stats.RttMs = channels.RttMs;
+            for (int i = 0; i < 64; i++)
             {
-                if (seat == 0) Accept(from, data);
-                else if (from == 0) Receive(data);
+                bool realtime = false;
+                int from;
+                byte[] data;
+                if (!(channels != null ? channels.TryReceive(out from, out data, out realtime)
+                    : link.TryReceive(out from, out data))) break;
+                Stats.Count(false, realtime, data.Length);
+                if (seat == 0) Accept(from, data, realtime);
+                else if (from == 0) Receive(data, realtime);
                 if (disposed) return;
             }
             if (room == null) return;
@@ -215,12 +273,17 @@ namespace YuriSync.Core
             for (int i = 1; i < peers.Length; i++)
             {
                 if (peers[i] is not Sink peer) continue;
-                try { while (peer.Outbox.Count != 0) link.Send(i, peer.Outbox.Dequeue()); }
+                try
+                {
+                    while (peer.Outbox.Count != 0) Transmit(i, peer.Outbox.Dequeue(), false);
+                    if (peer.Position != null) { Transmit(i, peer.Position, true); peer.Position = null; }
+                }
                 catch (IOException) { link.Drop(i); Leave(i); }
             }
             var local = peers[0]!;
             if (local.Closed) throw new IOException("本地快照积压。");
             while (!disposed && local.Outbox.Count > 0) Receive(local.Outbox.Dequeue());
+            if (!disposed && local.Position != null) { Receive(local.Position, true); local.Position = null; }
         }
 
         public void Dispose()
@@ -228,6 +291,7 @@ namespace YuriSync.Core
             if (disposed) return;
             disposed = true;
             Received = null;
+            Moved = null;
             room?.Close();
             link.Dispose();
         }

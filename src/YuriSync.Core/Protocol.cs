@@ -91,4 +91,39 @@ namespace YuriSync.Core
         void Post(Frame<TView> frame);
         void Close();
     }
+
+    /// <summary>房间内的统一操作。正序号用于可靠指令，连续输入使用独立编号。路由和身份由连接提供。</summary>
+    public class RoomCommand<T>
+    {
+        public long Sequence { get; set; } = -1;
+        public T Action { get; set; } = default!;
+        public MotionInput? Input { get; set; }
+    }
+
+    /// <summary>统计应用层负载，不含通道自身的加密与重传开销。</summary>
+    public sealed class NetworkStats
+    {
+        public long SentBytes { get; private set; }
+        public long ReceivedBytes { get; private set; }
+        public long ReliableSent { get; private set; }
+        public long ReliableReceived { get; private set; }
+        public long RealtimeSent { get; private set; }
+        public long RealtimeReceived { get; private set; }
+        public long StaleFrames { get; set; }
+        public int Reconnects { get; set; }
+        public double RttMs { get; set; } = -1;
+        public void Count(bool sending, bool realtime, int size)
+        {
+            if (sending)
+            {
+                SentBytes += size;
+                if (realtime) RealtimeSent++; else ReliableSent++;
+            }
+            else
+            {
+                ReceivedBytes += size;
+                if (realtime) RealtimeReceived++; else ReliableReceived++;
+            }
+        }
+    }
 }

@@ -14,7 +14,11 @@ internal sealed class Hello
     public string Ticket { get; init; } = "";
 }
 
-internal sealed record Request<T>(long Sequence, T Action);
+internal sealed class Request<T> : YuriSync.Core.RoomCommand<T>
+{
+    public Request() { }
+    public Request(long sequence, T action) { Sequence = sequence; Action = action; }
+}
 
 internal static class Wire
 {

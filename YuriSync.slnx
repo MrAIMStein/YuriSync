@@ -2,6 +2,8 @@
   <Folder Name="/src/">
     <Project Path="src/YuriSync.Client/YuriSync.Client.csproj" />
     <Project Path="src/YuriSync.Core/YuriSync.Core.csproj" />
+    <Project Path="src/YuriSync.Gns/YuriSync.Gns.csproj" />
+    <Project Path="src/YuriSync.Gns.Server/YuriSync.Gns.Server.csproj" />
     <Project Path="src/YuriSync.Tcp/YuriSync.Tcp.csproj" />
   </Folder>
   <Project Path="samples/Counter/Counter.csproj" />

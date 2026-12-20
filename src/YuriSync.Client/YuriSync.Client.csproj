@@ -7,4 +7,7 @@
     <IsPackable>true</IsPackable>
     <Description>跨引擎的回环 TCP 客户端，支持席位恢复和操作补发。</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../YuriSync.Core/YuriSync.Core.csproj" />
+  </ItemGroup>
 </Project>

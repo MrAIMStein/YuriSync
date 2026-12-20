@@ -57,7 +57,9 @@ namespace YuriSync.Core
                 if (old == null && !world.Finished) world.Connected(seat, now);
                 slot.Peer = peer;
                 old?.Close();
+                if (world is IMotionWorld moving) moving.ResetInput(seat);
                 Send(seat, now, Status.Joined);
+                SendMotion(seat);
                 if (old == null && !world.Finished) Publish(now, seat);
                 return seat;
             }
@@ -73,6 +75,7 @@ namespace YuriSync.Core
                 if (!Owns(seat, peer)) return;
                 double now = Step();
                 slots[seat].Peer = null;
+                if (world is IMotionWorld moving) moving.ResetInput(seat);
                 if (world.Finished) return;
                 world.Disconnected(seat, now);
                 Publish(now);
@@ -108,6 +111,23 @@ namespace YuriSync.Core
             }
         }
 
+        public bool SubmitMotion(int seat, IPeer<TView> peer, MotionInput input)
+        {
+            lock (gate)
+            {
+                if (!Owns(seat, peer) || !(world is IMotionWorld moving) || !input.Valid()) return false;
+                Step();
+                if (!world.Finished) moving.Input(seat, input);
+                return true;
+            }
+        }
+
+        private void SendMotion(int seat)
+        {
+            if (!world.Finished && world is IMotionWorld moving && slots[seat].Peer is IMotionPeer peer)
+                peer.PostMotion(moving.Motion(seat));
+        }
+
         public void Tick()
         {
             lock (gate)
@@ -125,8 +145,12 @@ namespace YuriSync.Core
             if (!world.Finished)
             {
                 long version = world.Version;
+                var moving = world as IMotionWorld;
+                long motionVersion = moving?.MotionVersion ?? 0;
                 world.Advance(now);
                 if (world.Version != version || world.Finished) Publish(now);
+                if (moving != null && motionVersion != moving.MotionVersion)
+                    for (int i = 0; i < slots.Length; i++) SendMotion(i);
             }
             return now;
         }

@@ -16,24 +16,28 @@ public class HostedSessionTests
         }
     }
 
-    private sealed class Link(int index, Link[] table) : IHostedLink
+    private sealed class Link(int index, Link[] table) : IRealtimeHostedLink
     {
         public int Seat => index;
         public int Count => table.Length;
         public bool Ready { get; private set; } = true;
         public string RoomId => "table";
-        public readonly Queue<(int From, byte[] Data)> Messages = new();
+        public readonly Queue<(int From, byte[] Data, bool Realtime)> Messages = new();
         public void Pump() { }
         public bool Present(int seat) => table[seat].Ready;
         public void Drop(int seat) => table[seat].Dispose();
-        public void Send(int to, byte[] data)
+        public double RttMs => 18;
+        public void Send(int to, byte[] data) => Send(to, data, false);
+        public void Send(int to, byte[] data, bool realtime)
         {
             Assert.That(to == 0 || index == 0);
-            table[to].Messages.Enqueue((index, data));
+            table[to].Messages.Enqueue((index, data, realtime));
         }
-        public bool TryReceive(out int from, out byte[] data)
+        public bool TryReceive(out int from, out byte[] data) => TryReceive(out from, out data, out _);
+        public bool TryReceive(out int from, out byte[] data, out bool realtime)
         {
             bool found = Messages.TryDequeue(out var packet);
+            realtime = packet.Realtime;
             from = packet.From;
             data = packet.Data!;
             return found;
@@ -41,14 +45,22 @@ public class HostedSessionTests
         public void Dispose() => Ready = false;
     }
 
-    private sealed class World : IWorld<int, string>
+    private sealed class World : IWorld<int, string>, IMotionWorld
     {
         public long Version { get; private set; }
         public bool Finished => false;
         public readonly Dictionary<int, int> Totals = new();
         public void Connected(int seat, double now) => Totals.Add(seat, 0);
         public void Disconnected(int seat, double now) { Totals.Remove(seat); Version++; }
-        public void Advance(double now) { }
+        public long MotionVersion { get; private set; }
+        public void Advance(double now) => MotionVersion++;
+        public readonly Dictionary<int, MotionInput> Inputs = new();
+        public void Input(int seat, MotionInput input) => Inputs[seat] = input;
+        public void ResetInput(int seat) => Inputs.Remove(seat);
+        public MotionFrame Motion(int seat) => new()
+        {
+            Tick = MotionVersion, Seat = seat, Ack = Inputs.GetValueOrDefault(seat).Number
+        };
         public bool Apply(int seat, int action, double now)
         {
             if (action < 1) return false;
@@ -79,6 +91,46 @@ public class HostedSessionTests
     public void Close()
     {
         foreach (var client in clients) client.Dispose();
+    }
+
+    [Test]
+    public void 房主客人共享双通道且迟到位置不会覆盖新帧()
+    {
+        Start(2);
+        var guest = clients[1];
+        Assert.That(guest.Move(new MotionInput { Number = 1, X = 1 }));
+        Assert.That(guest.Move(new MotionInput { Number = 2, Jump = true }));
+        Assert.That(guest.Submit(7));
+        Assert.That(links[0].Messages.Select(p => p.Realtime), Is.EqualTo(new[] { true, false, false }));
+        clients[0].Update();
+        var last = links[1].Messages.Last();
+        Assert.That(last.Realtime);
+        links[1].Messages.Enqueue(last);
+        var accepted = new List<long>();
+        guest.Moved += f => accepted.Add(f.Ack);
+        guest.Update();
+        Assert.That(accepted, Is.EqualTo(new long[] { 2 }));
+        Assert.That(guest.Stats.StaleFrames, Is.EqualTo(1));
+        Assert.That(guest.Stats.RttMs, Is.EqualTo(18));
+        Assert.That(guest.Current!.Next, Is.EqualTo(2));
+        Assert.That(world.Inputs[1].Jump);
+        Assert.That(world.Totals[1], Is.EqualTo(7));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void 实时通道不能提交可靠动作或跳跃(bool jump)
+    {
+        Start(3);
+        var request = new HostedSession<int, string>.Request
+        {
+            Room = "table", Sequence = jump ? 0 : 1, Action = 7,
+            Input = jump ? new MotionInput { Number = 1, Jump = true } : null
+        };
+        links[1].Send(0, codec.Write(request), true);
+        clients[0].Update();
+        Assert.That(links[1].Ready, Is.False);
+        Assert.That(world.Totals.Keys, Is.EquivalentTo(new[] { 0, 2 }));
     }
 
     [TestCase(2)]

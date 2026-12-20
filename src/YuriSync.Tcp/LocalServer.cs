@@ -78,12 +78,17 @@ public sealed class LocalServer<TAction, TView> : IAsyncDisposable where TAction
             ex is OperationCanceledException or SocketException or ObjectDisposedException) { }
     }
 
-    private sealed class Peer(CancellationTokenSource lifetime, Action<Exception> report) : IPeer<TView>
+    private sealed class Peer(CancellationTokenSource lifetime, Action<Exception> report) : IPeer<TView>, IMotionPeer
     {
         private readonly Channel<byte[]> queue = Channel.CreateBounded<byte[]>(
             new BoundedChannelOptions(32) { SingleReader = true });
 
-        public void Post(Frame<TView> frame)
+        public void Post(Frame<TView> frame) => Enqueue(frame);
+        // Wire 忽略只读属性。使用带 init 的封包，避免匿名类型序列化成空对象。
+        private sealed record Movement(MotionFrame Motion);
+        public void PostMotion(MotionFrame frame) => Enqueue(new Movement(frame));
+
+        private void Enqueue<T>(T frame)
         {
             try
             {
@@ -139,7 +144,11 @@ public sealed class LocalServer<TAction, TView> : IAsyncDisposable where TAction
             {
                 var request = Wire.Decode<Request<TAction>>(
                     await Wire.Read(stream, Wire.CommandLimit, lifetime.Token));
-                if (!room.Submit(seat, peer, request.Sequence, request.Action)) break;
+                if (request.Input is { } input)
+                {
+                    if (request.Sequence != 0 || !room.SubmitMotion(seat, peer, input)) break;
+                }
+                else if (!room.Submit(seat, peer, request.Sequence, request.Action)) break;
             }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or SocketException

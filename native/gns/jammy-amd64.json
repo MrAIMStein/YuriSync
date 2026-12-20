@@ -1,0 +1,38 @@
+{
+  "libc6": [
+    "pool/main/g/glibc/libc6_2.35-0ubuntu3_amd64.deb",
+    "ea9a27e0ebdd0cfc9c750d94f8074f3a35d1f97dcc77ae04c370fb498a6b6db2"
+  ],
+  "libc6-dev": [
+    "pool/main/g/glibc/libc6-dev_2.35-0ubuntu3_amd64.deb",
+    "cc37cab5c60bcfe4bbf289a8002f369949a41ed46e8b51a0503a001099370c56"
+  ],
+  "libgcc-11-dev": [
+    "pool/main/g/gcc-11/libgcc-11-dev_11.2.0-19ubuntu1_amd64.deb",
+    "adae5a301c7899c1bce8ae26b5423716a47e516df25c09d6d536607bc34853bc"
+  ],
+  "libgcc-s1": [
+    "pool/main/g/gcc-12/libgcc-s1_12-20220319-1ubuntu1_amd64.deb",
+    "c9a93721431be07557c810d7e1b24c3b3c51f398334ded104362a68a415b9e61"
+  ],
+  "libssl-dev": [
+    "pool/main/o/openssl/libssl-dev_3.0.2-0ubuntu1_amd64.deb",
+    "f3671a9f01aa92928db200b3d28f1acb782366882fe318a940649bd02363ceb6"
+  ],
+  "libssl3": [
+    "pool/main/o/openssl/libssl3_3.0.2-0ubuntu1_amd64.deb",
+    "11a83260542e05aebbbafce9164d594287d2584be80972e08708528fe06f80d3"
+  ],
+  "libstdc++-11-dev": [
+    "pool/main/g/gcc-11/libstdc++-11-dev_11.2.0-19ubuntu1_amd64.deb",
+    "9bf057085dbce0f9b06157df34ca55819d8f5c0262cd7de1eac7515b5138a8a2"
+  ],
+  "libstdc++6": [
+    "pool/main/g/gcc-12/libstdc++6_12-20220319-1ubuntu1_amd64.deb",
+    "035cfe195ddf3a091abbc0c323285772ccbdbb2fb75279e44a0915748b4e5726"
+  ],
+  "linux-libc-dev": [
+    "pool/main/l/linux/linux-libc-dev_5.15.0-25.25_amd64.deb",
+    "1b2a93020593c9e94a25f750ce442da5a6e8ff48a20f52cec92dfc3fa35336d8"
+  ]
+}
