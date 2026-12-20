@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/YuriSync.Client/YuriSync.Client.csproj" />
     <Project Path="src/YuriSync.Core/YuriSync.Core.csproj" />
     <Project Path="src/YuriSync.Tcp/YuriSync.Tcp.csproj" />
   </Folder>

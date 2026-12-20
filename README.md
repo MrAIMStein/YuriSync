@@ -19,6 +19,8 @@ dotnet pack YuriSync.slnx -c Release --no-build -o artifacts/packages
 | --- | --- | --- |
 | [YuriSync.Core](src/YuriSync.Core) | .NET Standard 2.1 | 独立房间、席位、时钟、序号与定向快照 |
 | [YuriSync.Tcp](src/YuriSync.Tcp) | .NET 10 | 回环连接、长度前缀、序列化、定时推进和本地客户端 |
+| [YuriSync.Client](src/YuriSync.Client) | .NET Standard 2.1 | 跨引擎客户端、收包、重连、回执和补发 |
+| [Unity 接入示例](Unity/UnityRoomSession.cs) | Unity 2022.3、Newtonsoft.Json | 主线程派发快照、管理断线状态和销毁时释放 |
 | [自动测试](tests/YuriSync.Tests) | .NET 10 | 重试、隔离、隐蔽操作、接管、错误帧及截止时间 |
 
 ## 接入一种玩法
@@ -33,4 +35,15 @@ dotnet pack YuriSync.slnx -c Release --no-build -o artifacts/packages
 
 本机协议见[协议说明](docs/protocol.md)。示例凭证仅用于本机测试。TCP 实现绑定 IPv4 回环地址，未实现加密传输、生产身份签发、跨进程恢复或公网接入。规则和回执只驻留内存，进程退出会失去同一进程中的全部对局。
 
-现阶段支持动作驱动的完整快照。实时运动同步、游戏引擎专用适配和其他网络通道尚未交付。
+现阶段支持动作驱动的完整快照。实时运动同步和其他网络通道尚未交付。
+
+## Unity 客户端
+
+项目可以直接使用 `src/YuriSync.Client/RoomClient.cs` 与 `Unity/UnityRoomSession.cs`，后者需要 Unity 的 Newtonsoft.Json 包。也可以仅引用前者编译出的 DLL，再添加后者的源码。不要同时引入同一类型的源码和 DLL。独立 .NET 解决方案只编译跨引擎客户端，Unity 适配在游戏工程中编译。
+
+1. 由房间服务逐席分发端口、比赛定位信息和本人凭证。当前仅连接本机 IPv4 回环端口，测试机可经受控隧道接入。客户端无需拿到全员名单。
+2. 在主线程创建 `YuriSync.Unity.UnityRoomSession<TView>`，订阅 `Received` 与 `Lost`。在 MonoBehaviour 的 `Update` 调用会话的 `Update()`，在 `OnDestroy` 调用 `Dispose()`。网络线程不执行游戏代码。
+3. 将每个快照作为整体使用，按服务器时间驱动表现。操作上送前检查连接、未确认操作和当前局面。调用 `Submit` 返回真，仅代表已接受发送，最终采纳以回执为准。
+4. 掉线期间暂停本地输入。原会话保留未确认操作的序号和完整字节。新连接收到入场快照后，按服务器进度补发或领取重复回执。跨席、进度倒退、非法帧等错误应停止当前会话并提示用户。进程退出后未确认操作不会持久化。
+
+客户端示例只处理一名玩家的一个房间。请将身份授权、设备管理、重试频率限制和封禁策略留给外层业务。
