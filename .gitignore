@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/TestResults/
+artifacts/
+.vs/
+.idea/
+*.user
+*.nupkg
+*.snupkg
+*.local.json

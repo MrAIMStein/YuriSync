@@ -1,0 +1,159 @@
+namespace YuriSync.Core;
+
+/// <summary>
+/// 每桌一把锁，锁内读取单调时钟并生成快照。多个房间互不等待。
+/// 每个席位最多有一次待确认操作，断线保留最近一次回执和序号水位。
+/// </summary>
+public sealed class Room<TAction, TView> where TAction : notnull
+{
+    private sealed class Slot
+    {
+        public readonly SeatGrant Grant;
+        public IPeer<TView>? Peer;
+        public long Next = 1;
+        public TAction Last = default!;
+        public Status LastStatus;
+        public Slot(SeatGrant grant) => Grant = grant;
+    }
+
+    private readonly object gate = new();
+    private readonly IClock clock;
+    private readonly IWorld<TAction, TView> world;
+    private readonly Slot[] slots;
+    private double lastTime;
+    private bool closed;
+    public RoomKey Key { get; }
+
+    public Room(RoomKey key, IEnumerable<SeatGrant> grants,
+        IWorld<TAction, TView> world, IClock? clock = null)
+    {
+        if (string.IsNullOrEmpty(key.Match)) throw new ArgumentException("缺少房间标识。");
+        this.world = world ?? throw new ArgumentNullException(nameof(world));
+        this.clock = clock ?? new MonotonicClock();
+        Key = key;
+        slots = grants.Select(g => new Slot(g ?? throw new ArgumentException("缺少席位。"))).ToArray();
+        if (slots.Length == 0 || slots.Select(s => s.Grant.Player).Distinct().Count() != slots.Length ||
+            slots.Select(s => s.Grant.Ticket).Distinct().Count() != slots.Length)
+            throw new ArgumentException("席位名册为空或身份重复。");
+    }
+
+    public int Join(string player, string ticket, IPeer<TView> peer)
+    {
+        if (peer == null) throw new ArgumentNullException(nameof(peer));
+        lock (gate)
+        {
+            if (closed || slots.Any(s => ReferenceEquals(s.Peer, peer))) return -1;
+            int seat = Array.FindIndex(slots, s => s.Grant.Player == player && s.Grant.Ticket == ticket);
+            if (seat < 0) return -1;
+            double now = Step();
+            var slot = slots[seat];
+            var old = slot.Peer;
+            // 持有效凭证恢复连接。替换连接不触发离席，旧连接后到的消息和离席均失效。
+            if (old == null && !world.Finished) world.Connected(seat, now);
+            slot.Peer = peer;
+            old?.Close();
+            Send(seat, now, Status.Joined);
+            if (old == null && !world.Finished) Publish(now, seat);
+            return seat;
+        }
+    }
+
+    private bool Owns(int seat, IPeer<TView> peer) =>
+        !closed && peer != null && (uint)seat < (uint)slots.Length && ReferenceEquals(slots[seat].Peer, peer);
+
+    public void Leave(int seat, IPeer<TView> peer)
+    {
+        lock (gate)
+        {
+            if (!Owns(seat, peer)) return;
+            double now = Step();
+            slots[seat].Peer = null;
+            if (world.Finished) return;
+            world.Disconnected(seat, now);
+            Publish(now);
+        }
+    }
+
+    public bool Submit(int seat, IPeer<TView> peer, long sequence, TAction action)
+    {
+        lock (gate)
+        {
+            if (!Owns(seat, peer) || action is null) return false;
+            double now = Step();
+            var slot = slots[seat];
+            if (sequence > 0 && sequence == slot.Next - 1)
+            {
+                bool same = EqualityComparer<TAction>.Default.Equals(slot.Last, action);
+                Send(seat, now, same ? slot.LastStatus : Status.Conflict, sequence, same);
+            }
+            else if (sequence != slot.Next || sequence == long.MaxValue)
+                Send(seat, now, Status.OutOfOrder, sequence);
+            else
+            {
+                long version = world.Version;
+                bool finished = world.Finished;
+                slot.LastStatus = finished ? Status.Finished :
+                    world.Apply(seat, action, now) ? Status.Applied : Status.Rejected;
+                slot.Last = action;
+                slot.Next++;
+                Send(seat, now, slot.LastStatus, sequence);
+                if (world.Version != version || world.Finished != finished) Publish(now, seat);
+            }
+            return true;
+        }
+    }
+
+    public void Tick()
+    {
+        lock (gate)
+        {
+            if (!closed && !world.Finished) Step();
+        }
+    }
+
+    private double Step()
+    {
+        double now = clock.Seconds;
+        if (now < lastTime || double.IsNaN(now) || double.IsInfinity(now))
+            throw new InvalidOperationException("房间时钟必须单调递增。");
+        lastTime = now;
+        if (!world.Finished)
+        {
+            long version = world.Version;
+            world.Advance(now);
+            if (world.Version != version || world.Finished) Publish(now);
+        }
+        return now;
+    }
+
+    private void Publish(double now, int except = -1)
+    {
+        for (int seat = 0; seat < slots.Length; seat++)
+            if (seat != except && slots[seat].Peer != null) Send(seat, now, Status.Update);
+    }
+
+    private void Send(int seat, double now, Status status, long sequence = 0, bool duplicate = false)
+    {
+        var slot = slots[seat];
+        slot.Peer!.Post(new Frame<TView>
+        {
+            Seat = seat, Time = now, Version = world.Version, Sequence = sequence, Next = slot.Next,
+            Status = status, Duplicate = duplicate, Finished = world.Finished, View = world.View(seat)
+        });
+    }
+
+    public void Close()
+    {
+        lock (gate)
+        {
+            if (closed) return;
+            closed = true;
+            foreach (var slot in slots)
+            {
+                var peer = slot.Peer;
+                slot.Peer = null;
+                peer?.Close();
+            }
+        }
+    }
+}
