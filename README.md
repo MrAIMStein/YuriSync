@@ -19,6 +19,7 @@ dotnet pack YuriSync.slnx -c Release --no-build -o artifacts/packages
 | --- | --- | --- |
 | [YuriSync.Core](src/YuriSync.Core) | .NET Standard 2.1 | 独立房间、席位、时钟、序号与定向快照 |
 | [PairSession](src/YuriSync.Core/PairSession.cs) | .NET Standard 2.1 | 使用可靠有序的双端通道，由其中一端托管房间 |
+| [HostedSession](src/YuriSync.Core/HostedSession.cs) | .NET Standard 2.1 | 多席房主管理、定向快照、逐席独立回执与离席处理 |
 | [YuriSync.Tcp](src/YuriSync.Tcp) | .NET 10 | 回环连接、长度前缀、序列化、定时推进和本地客户端 |
 | [YuriSync.Client](src/YuriSync.Client) | .NET Standard 2.1 | 跨引擎客户端、收包、重连、回执和补发 |
 | [Unity 接入示例](Unity/UnityRoomSession.cs) | Unity 2022.3、Newtonsoft.Json | 主线程派发快照、管理断线状态和销毁时释放 |
@@ -29,6 +30,14 @@ dotnet pack YuriSync.slnx -c Release --no-build -o artifacts/packages
 两端各自创建 `PairSession<TAction, TView>`，传入同一版本的编解码器、平台通道及规则工厂。每帧调用 `Update()`，以 `Received` 获取本席视图。只有房主调用规则工厂。每人同时只保留一条待确认操作，房主同样调用 `Submit`。离房时双方释放自己的会话。
 
 通道实现 `IPairLink`，在固定房主和唯一客人身份核实后设置 `Ready`。双方的 `RoomId` 应一致且每桌唯一。接收时必须校验实际发送者。房号用于区分消息，不能用它证明对端身份。断开、房主变化或异常应使会话失效。两人房主模式不提供主机迁移或公正仲裁，可信比赛应交由独立服务运行。
+
+## 多人房主模式
+
+在可靠、有序且能验证发送者的传输上实现 `IHostedLink`。开桌前确定所有成员和固定席位，房主为 0，其他玩家只与房主通信。传输层负责识别真实发件人、检测离开、关闭指定通道。不可从操作载荷读取发送者席位。传输只在名单完整后报告 `Ready`。多人模式复用 `IPairCodec` 的序列化接口。
+
+每端各建一个 `HostedSession<TAction, TView>`，主线程调用 `Update`，按 `Received` 更新本席界面。房主也经由 `Submit` 进入同一个房间。已有操作等待回执时禁止再次提交。房主只把经过 `View(seat)` 过滤的消息发往该席。连接断开后房主通知规则并继续计时，断线席位不重新分配。房主离开结束本桌。需要中途恢复原席位或公正裁决时使用独立比赛服。
+
+例如多人同时确认选择时，使用同一个阶段号校验请求。公开进度变化可以递增 `Version`，但不应让同阶段其他席位的合法请求过期。每席的操作序号由框架独立维护，玩法自行验证该席是否已确认。
 
 ## 接入一种玩法
 
