@@ -4,4 +4,7 @@
     <IsPackable>true</IsPackable>
     <Description>YuriSync 的独立房间、计时、按席位可见的快照和重试控制。</Description>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Unity/com.yurisync.unity/Runtime/Session/Shared/YuriSync.Core/*.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

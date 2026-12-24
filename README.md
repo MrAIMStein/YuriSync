@@ -18,13 +18,13 @@ dotnet pack YuriSync.slnx -c Release --no-build -o artifacts/packages
 | 组件 | 目标环境 | 负责内容 |
 | --- | --- | --- |
 | [YuriSync.Core](src/YuriSync.Core) | .NET Standard 2.1 | 独立房间、席位、时钟、序号与定向快照 |
-| [PairSession](src/YuriSync.Core/PairSession.cs) | .NET Standard 2.1 | 使用可靠有序的双端通道，由其中一端托管房间 |
-| [HostedSession](src/YuriSync.Core/HostedSession.cs) | .NET Standard 2.1 | 多席房主管理、定向快照、逐席独立回执与离席处理 |
+| [PairSession](Unity/com.yurisync.unity/Runtime/Session/Shared/YuriSync.Core/PairSession.cs) | .NET Standard 2.1 | 使用可靠有序的双端通道，由其中一端托管房间 |
+| [HostedSession](Unity/com.yurisync.unity/Runtime/Session/Shared/YuriSync.Core/HostedSession.cs) | .NET Standard 2.1 | 多席房主管理、定向快照、逐席独立回执与离席处理 |
 | [YuriSync.Tcp](src/YuriSync.Tcp) | .NET 10 | 回环连接、长度前缀、序列化、定时推进和本地客户端 |
 | [YuriSync.Gns](src/YuriSync.Gns) | .NET Standard 2.1、Windows x64 和 Linux x64 | 可选 GNS 端点及客户端适配，需要独立原生库 |
 | [YuriSync.Gns.Server](src/YuriSync.Gns.Server) | .NET 10、Windows x64 和 Linux x64 | 复用房间及席位逻辑，可靠消息与实时位置分别传输 |
 | [YuriSync.Client](src/YuriSync.Client) | .NET Standard 2.1 | 跨引擎客户端、收包、重连、回执和补发 |
-| [Unity 会话](Unity/UnityRoomSession.cs) | Unity 2022.3、Newtonsoft.Json | 主线程派发快照、管理断线状态和销毁时释放 |
+| [Unity 会话](Unity/com.yurisync.unity/Runtime/Session/UnityRoomSession.cs) | Unity 2022.3、Newtonsoft.Json | 主线程派发快照、管理断线状态和销毁时释放 |
 | [自动测试](tests/YuriSync.Tests) | .NET 10 | 重试、隔离、隐蔽操作、接管、错误帧及截止时间 |
 
 ## 两人房主模式
@@ -60,7 +60,7 @@ dotnet "$test/GnsCheck.dll"
 ## 接入一种玩法
 
 1. 定义不可变、按内容比较的操作类型和一个只包含该玩家可见数据的视图类型。建议使用值类型或不可变 record。避免在操作中使用按引用比较的数组。
-2. 实现 [IWorld](src/YuriSync.Core/Protocol.cs)。在 `Advance` 中处理超时，在 `Apply` 中验证行动人、阶段和参数。拒绝某项操作前不要修改游戏状态。
+2. 实现 [IWorld](Unity/com.yurisync.unity/Runtime/Session/Shared/YuriSync.Core/Protocol.cs)。在 `Advance` 中处理超时，在 `Apply` 中验证行动人、阶段和参数。拒绝某项操作前不要修改游戏状态。
 3. 在需要公开刷新时改变 `Version`。私下提交的选择可保持版本不变，只给本人回执。游戏规则应自行判断并发选择是否适用同一版本。
 4. 为每局创建一份规则对象、唯一的 `RoomKey` 和有序席位表。客户端不能指定自己的席位号，服务器根据已核验的入场身份决定席位。
 5. 通过 `LocalServer.Add` 注册房间。结束后由宿主保存结果并调用 `Remove`，同一场重开必须递增重开编号。
@@ -73,13 +73,22 @@ dotnet "$test/GnsCheck.dll"
 
 ## Unity 客户端
 
-在仓库根目录运行 `python Unity/pack.py artifacts/packages`，两个 Unity 包与 NuGet 使用同一份版本号和同一份核心源码。Unity 2022.3 的 Package Manager 可从磁盘安装生成的压缩包。先安装 com.yurisync.unity，再按需安装 com.yurisync.steam。将包保存在项目 Packages 并使用相对路径，随游戏工程保存 manifest.json 和 packages-lock.json。不要同时保留散落的源码或同名 DLL。
+两个包可直接从 Git 安装。先取一个已推送的完整提交号，将下列两个地址中的 <commit> 替换为同一个提交号，依次通过 Unity Package Manager 的 Add package from git URL 安装。Unity 工程一并提交 manifest.json 与 packages-lock.json。仅使用专用服务器的客户端可以只装第一个包。
+
+    https://github.com/MrAIMStein/YuriSync.git?path=/Unity/com.yurisync.unity#<commit>
+    https://github.com/MrAIMStein/YuriSync.git?path=/Unity/com.yurisync.steam#<commit>
+
+联调框架时，也可以从这两个文件夹的 package.json 临时安装本地包。提交客户端前恢复固定的 Git 版本。共用 C# 源码只保留在 Unity/com.yurisync.unity/Runtime/Session/Shared，.NET 项目直接编译对应目录，不依赖 Unity 引擎。
+
+Windows x64 客户端由基础包携带原生库。构建时 Unity 自动导入插件，包的构建回调检查 DLL 并复制随附的两份第三方许可证。升级 Windows 原生库时，使用 native/gns/Build-Windows.ps1 构建，将 DLL 和两份许可证一同更新至基础包 Runtime/Plugins/x86_64，保留现有元数据。
+
+在编辑器或明确启用 YURISYNC_TESTING 的联测构建中，可以调用 YuriTableTransport.OpenLoopback(host, portFile, seats) 在本机进程间测试多人会话。由房主创建独占的端口文件，来宾读取同一路径。测试结束后由启动器清理端口文件。普通玩家构建不编译这个入口。
 
 - `com.yurisync.unity` 提供 Unity 主线程会话、房间和场景对象同步，依赖 Newtonsoft.Json 3.2.1。程序集分别为 YuriSync.Unity 和 YuriSync.Objects。
 - `com.yurisync.steam` 提供 Steam 大厅和消息传输，依赖基础包和项目已安装的 Steamworks.NET 程序集 com.rlabrecque.steamworks.net。应用负责初始化 Steam 和派发回调。平台账号、房间密码和游戏准入策略由应用持有。
 - .NET 10 服务使用 `dotnet pack YuriSync.slnx -c Release -o artifacts/packages` 生成的 NuGet 包。将该目录登记为本地源，按版本引用 YuriSync.Gns.Server 或 YuriSync.Tcp。无需 Unity 或 Steam。
 
-1. 由房间服务逐席分发端口、比赛定位信息和本人凭证。TCP 限本机回环。使用 GNS 时安装匹配平台的原生库。桌面端已编译托管桥，其他支持的平台可定义 `YURISYNC_GNS`，分配单设置 `Transport = "gns"` 和明确的 IPv4 地址。客户端无需拿到全员名单。
+1. 由房间服务逐席分发端口、比赛定位信息和本人凭证。TCP 限本机回环。其他平台使用 GNS 时另行安装匹配平台的原生库。桌面端已编译托管桥，其他支持的平台可定义 `YURISYNC_GNS`，分配单设置 `Transport = "gns"` 和明确的 IPv4 地址。客户端无需拿到全员名单。
 2. 在主线程创建 `YuriSync.Unity.GameSession<TAction,TView>`。普通房传入链路、编解码器和规则工厂，独立服通过 `RoomEntry.Open<TAction,TView>()` 创建。订阅 `Received`、`Moved`，独立服的断线状态通过 `Lost` 通知。在 MonoBehaviour 的 `Update` 调用会话的 `Update()`，在 `OnDestroy` 调用 `Dispose()`。网络线程不执行游戏代码。
 3. 将每个快照作为整体使用，按服务器时间驱动表现。操作上送前检查连接、未确认操作和当前局面。调用 `Submit` 返回真，仅代表已接受发送，最终采纳以回执为准。
 4. 掉线期间暂停本地输入。原会话保留未确认操作的序号和完整字节。新连接收到入场快照后，按服务器进度补发或领取重复回执。跨席、进度倒退、非法帧等错误应停止当前会话并提示用户。进程退出后未确认操作不会持久化。
@@ -106,4 +115,4 @@ GameNetworkingSockets、Protobuf、OpenSSL 等第三方依赖各自适用原许�
 3. 房主运行 `RoomHostSession<TAction,TView>` 或直接托管 `Room<TAction,TView>`。普通房通过 `MatchSync<TAction,TView>.InRoom` 绑定对象、局号、身份解析器和规则回调。状态变化调用 `MatchRoomWire.Publish(owner)`，接收人只能看到自己的快照。独立比赛采用 `MatchSync<TAction,TView>.Bind` 绑定已有的 `GameSession`，连接生命周期由创建者持有。
 4. 玩法统一订阅 `Received` 并调用 `Submit`、`Update` 和 `Dispose`。提交返回值表示请求已送出，最终裁决以对应回执为准。`MatchSync` 和 `MatchRoomWire` 位于 `YuriSync.Objects`，规则库只需要 `YuriSync.Core`。
 
-包清单中的脚本标识保存在 `Unity/guids.json`。新增公共类型时把跨平台源文件加入导出清单，移动已有脚本时保留原标识。生成新版本前更新 `Directory.Build.props` 的版本号。已交付版本不要覆盖。
+包内脚本标识由各自的 .meta 文件维护。移动已有脚本时保留原标识。升级 Unity 组件时一起更新两个 package.json 的版本号和 Steam 包对基础包的依赖。NuGet 的版本由 Directory.Build.props 管理。更改共享协议时同步升级并验证两端，已交付的版本不可覆盖。

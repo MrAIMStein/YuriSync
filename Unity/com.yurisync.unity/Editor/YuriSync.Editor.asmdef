@@ -1,0 +1,6 @@
+{
+    "name": "YuriSync.Editor",
+    "rootNamespace": "YuriSync.Editor",
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

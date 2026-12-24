@@ -8,6 +8,7 @@
     <Description>支持可靠和实时消息的 GNS 客户端。Windows x64 原生桥单独构建。</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../Unity/com.yurisync.unity/Runtime/Session/Shared/YuriSync.Gns/*.cs" Link="%(Filename)%(Extension)" />
     <ProjectReference Include="../YuriSync.Client/YuriSync.Client.csproj" />
   </ItemGroup>
 </Project>

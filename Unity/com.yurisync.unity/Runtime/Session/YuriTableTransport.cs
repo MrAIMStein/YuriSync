@@ -18,6 +18,12 @@ namespace YuriSync.Unity
     {
         public static Func<long> ReadSteamClock;
         public static Func<string, string, int, IUnityTableLink> OpenSteam;
+
+#if UNITY_EDITOR || YURISYNC_TESTING
+        /// <summary>在同一台机器的多个进程之间联测，端口文件由房主创建。</summary>
+        public static IUnityTableLink OpenLoopback(bool host, string portFile, int seats) =>
+            new Testing.YuriLocalTable(host, portFile, seats);
+#endif
     }
 
     public sealed class YuriTableCodec : IPairCodec
