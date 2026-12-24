@@ -1,6 +1,5 @@
 {
   "name": "com.yurisync.unity",
-  "version": "0.1.0-alpha.3",
   "unity": "2022.3",
   "license": "MIT",
   "displayName": "YuriSync Unity",

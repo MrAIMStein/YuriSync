@@ -8,3 +8,5 @@ artifacts/
 *.nupkg
 *.snupkg
 *.local.json
+.vscode/
+__pycache__/
