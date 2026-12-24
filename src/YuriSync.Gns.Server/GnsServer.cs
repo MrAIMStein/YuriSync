@@ -71,6 +71,20 @@ public sealed class GnsServer<TAction, TView> : IAsyncDisposable where TAction :
         }
     }
 
+    // 与收包和断开清理使用同一把锁。房间检查席位，传输层同步撤回已签发的入场凭证。
+    public bool Revoke(RoomKey key, string player, Action<int, double>? onRevoked = null)
+    {
+        lock (gate)
+        {
+            if (!rooms.TryGetValue(key, out var room) || !room.Revoke(player, onRevoked)) return false;
+            foreach (var handle in issued.Where(pair => pair.Value.Room.Equals(key) && pair.Value.Grant.Player == player)
+                .Select(pair => pair.Key).ToArray())
+                issued.Remove(handle);
+            Sweep();
+            return true;
+        }
+    }
+
     public bool Remove(RoomKey key)
     {
         lock (gate)

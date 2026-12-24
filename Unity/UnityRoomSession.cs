@@ -98,7 +98,7 @@ namespace YuriSync.Unity
             RoomLinkFactory factory = null;
             if (Transport == "gns")
             {
-#if WBS_YURI_GNS_CHECK || WBS_YURI_GNS
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE || YURISYNC_GNS
                 var ticket = Ticket;
                 var address = Address;
                 factory = (p, hello, timer) => new YuriSync.Gns.GnsRoomLink(p, hello, timer, ticket, address);

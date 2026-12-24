@@ -1,4 +1,4 @@
-#if !UNITY_5_3_OR_NEWER || WBS_YURI_GNS_CHECK || WBS_YURI_GNS
+#if !UNITY_5_3_OR_NEWER || UNITY_EDITOR_WIN || UNITY_STANDALONE || YURISYNC_GNS
 using System;
 using System.Diagnostics;
 using System.IO;

@@ -12,8 +12,11 @@ namespace YuriSync.Core
         public float Z { get; set; }
         public float Yaw { get; set; }
         public bool Jump { get; set; }
+        // 实时附带数据只投递一次。方向保持和本地预测都不得重复消费。
+        public const int MaxPayload = 2048;
+        public byte[]? Payload { get; set; }
         public bool Valid() => Number > 0 && Number < long.MaxValue && Math.Abs(X) <= 1 &&
-            Math.Abs(Z) <= 1 && Math.Abs(Yaw) <= 360;
+            Math.Abs(Z) <= 1 && Math.Abs(Yaw) <= 360 && (Payload == null || Payload.Length <= MaxPayload);
     }
 
     public struct MotionPose
@@ -53,6 +56,14 @@ namespace YuriSync.Core
         public int[] Open { get; set; } = Array.Empty<int>();
         public int Interactions { get; set; }
         public int Nearby { get; set; } = -1;
+        public const int MaxPayload = 16 * 1024;
+        private byte[]? payload;
+        public byte[]? Payload
+        {
+            get => payload;
+            set => payload = value != null && value.Length > MaxPayload
+                ? throw new ArgumentOutOfRangeException(nameof(value)) : value;
+        }
     }
 
     /// <summary>选择性接入连续输入。与 IWorld 的回调共用同一个房间锁。</summary>
@@ -107,6 +118,7 @@ namespace YuriSync.Core
             Ack = latest.Number;
             var result = latest;
             latest.Jump = false;
+            latest.Payload = null;
             if (++idle >= holdTicks) Reset();
             return result;
         }

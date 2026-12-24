@@ -1,0 +1,7 @@
+{
+    "name": "YuriSync.Objects",
+    "rootNamespace": "YuriSync.Objects",
+    "references": ["YuriSync.Unity"],
+    "allowUnsafeCode": false,
+    "autoReferenced": true
+}

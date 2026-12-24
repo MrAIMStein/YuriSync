@@ -1,0 +1,17 @@
+{
+    "name": "YuriSync.Steam",
+    "rootNamespace": "YuriSync.Steam",
+    "references": [
+        "YuriSync.Unity",
+        "YuriSync.Objects",
+        "com.rlabrecque.steamworks.net"
+    ],
+    "includePlatforms": [
+        "Editor",
+        "LinuxStandalone64",
+        "macOSStandalone",
+        "WindowsStandalone32",
+        "WindowsStandalone64"
+    ],
+    "autoReferenced": true
+}

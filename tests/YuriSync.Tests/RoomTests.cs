@@ -47,6 +47,34 @@ public sealed class RoomTests
     private static readonly RoomKey Key = new("counter");
     private static readonly SeatGrant[] Seats = { new("a", "a-key"), new("b", "b-key") };
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void 撤销后凭证与旧连接同时失效且不干扰同桌(bool connected)
+    {
+        var clock = new Clock();
+        var room = new Room<int, int>(Key, Seats, new Counter(), clock);
+        var a = new Inbox();
+        var b = new Inbox();
+        room.Join("a", "a-key", a);
+        room.Join("b", "b-key", b);
+        if (!connected) room.Leave(0, a);
+        int calls = 0;
+        Assert.That(room.Revoke("unknown"), Is.False);
+        Assert.That(room.Revoke("a", (s, t) => calls++), Is.True);
+        Assert.That(room.Revoke(0, (s, t) => calls++), Is.True);
+        Assert.That(calls, Is.EqualTo(1));
+        Assert.That(a.Closed, Is.EqualTo(connected));
+        Assert.That(room.Join("a", "a-key", new Inbox()), Is.EqualTo(-1));
+        Assert.That(room.Submit(0, a, 1, 2), Is.False);
+        Assert.That(room.Submit(1, b, 1, 3), Is.True);
+        Assert.That(b.Last.View, Is.EqualTo(3));
+        Assert.That(b.Closed, Is.False);
+        clock.Seconds = 60;
+        Assert.That(room.Revoke(1), Is.False);
+        Assert.That(b.Last.Finished, Is.True);
+        Assert.That(room.Revoke(2), Is.False);
+    }
+
     [Test]
     public void 身份与重连绑定席位且旧连接无法继续提交()
     {

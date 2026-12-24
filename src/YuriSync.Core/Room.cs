@@ -15,6 +15,7 @@ namespace YuriSync.Core
         {
             public readonly SeatGrant Grant;
             public IPeer<TView>? Peer;
+            public bool Revoked;
             public long Next = 1;
             public TAction Last = default!;
             public Status LastStatus;
@@ -49,7 +50,7 @@ namespace YuriSync.Core
             {
                 if (closed || slots.Any(s => ReferenceEquals(s.Peer, peer))) return -1;
                 int seat = Array.FindIndex(slots, s => s.Grant.Player == player && s.Grant.Ticket == ticket);
-                if (seat < 0) return -1;
+                if (seat < 0 || slots[seat].Revoked) return -1;
                 double now = Step();
                 var slot = slots[seat];
                 var old = slot.Peer;
@@ -81,6 +82,34 @@ namespace YuriSync.Core
                 Publish(now);
             }
         }
+
+        /// <summary>
+        /// 永久撤销本房间内的一个席位。与连接、输入及结算按同一把锁排序。
+        /// 首次撤销后可同步更新玩法状态，回调不可阻塞或重入房间。重复请求不再触发回调。
+        /// </summary>
+        public bool Revoke(int seat, Action<int, double>? onRevoked = null)
+        {
+            lock (gate)
+            {
+                if (closed || (uint)seat >= (uint)slots.Length) return false;
+                var slot = slots[seat];
+                if (slot.Revoked) return true;
+                double now = Step();
+                if (world.Finished) return false;
+                slot.Revoked = true;
+                var peer = slot.Peer;
+                slot.Peer = null;
+                peer?.Close();
+                if (world is IMotionWorld moving) moving.ResetInput(seat);
+                if (peer != null) world.Disconnected(seat, now);
+                onRevoked?.Invoke(seat, now);
+                Publish(now);
+                return true;
+            }
+        }
+
+        public bool Revoke(string player, Action<int, double>? onRevoked = null) =>
+            Revoke(Array.FindIndex(slots, slot => slot.Grant.Player == player), onRevoked);
 
         public bool Submit(int seat, IPeer<TView> peer, long sequence, TAction action)
         {

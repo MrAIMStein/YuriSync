@@ -2,7 +2,14 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
   </PropertyGroup>
-  <ItemGroup>
+  <!-- 单独开发时验证当前源码。随应用一起构建时，指定应用锁定的 NuGet 版本和本地包源。 -->
+  <PropertyGroup Condition="'$(YuriSyncPackageVersion)' != ''">
+    <RestoreAdditionalProjectSources>$(YuriSyncFeed);$(RestoreAdditionalProjectSources)</RestoreAdditionalProjectSources>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(YuriSyncPackageVersion)' != ''">
+    <PackageReference Include="YuriSync.Gns.Server" Version="[$(YuriSyncPackageVersion)]" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(YuriSyncPackageVersion)' == ''">
     <ProjectReference Include="../../src/YuriSync.Gns.Server/YuriSync.Gns.Server.csproj" />
   </ItemGroup>
 </Project>

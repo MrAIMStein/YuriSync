@@ -6,6 +6,20 @@ namespace YuriSync.Tests;
 public sealed class MotionTests
 {
     [Test]
+    public void 实时附带消息有上限且保持方向时不重发()
+    {
+        var input = new MotionInbox();
+        Assert.That(input.Accept(new MotionInput { Number = 1, Payload = new byte[MotionInput.MaxPayload + 1] }), Is.False);
+        var packet = new byte[MotionInput.MaxPayload];
+        Assert.That(input.Accept(new MotionInput { Number = 1, X = 1, Payload = packet }), Is.True);
+        Assert.That(input.Consume().Payload, Is.SameAs(packet));
+        var held = input.Consume();
+        Assert.That(held.X, Is.EqualTo(1));
+        Assert.That(held.Payload, Is.Null);
+        Assert.Throws<System.ArgumentOutOfRangeException>(() => new MotionFrame { Payload = new byte[MotionFrame.MaxPayload + 1] });
+    }
+
+    [Test]
     public void 可靠跳跃晚于方向时只补一次且不回退()
     {
         var input = new MotionInbox();
