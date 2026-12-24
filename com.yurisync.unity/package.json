@@ -1,0 +1,11 @@
+{
+  "name": "com.yurisync.unity",
+  "unity": "2022.3",
+  "license": "MIT",
+  "displayName": "YuriSync Unity",
+  "description": "房间会话、对象复制、快照和实时消息",
+  "dependencies": {
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  },
+  "version": "0.1.0"
+}

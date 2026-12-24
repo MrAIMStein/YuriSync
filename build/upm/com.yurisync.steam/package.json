@@ -1,8 +1,0 @@
-{
-  "name": "com.yurisync.steam",
-  "unity": "2022.3",
-  "license": "MIT",
-  "displayName": "YuriSync Steam",
-  "description": "Steam 大厅、房主会话与消息传输",
-  "dependencies": {}
-}

@@ -1,7 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>netstandard2.1</TargetFramework>
-    <IsPackable>true</IsPackable>
-    <Description>YuriSync 的独立房间、计时、按席位可见的快照和重试控制。</Description>
-  </PropertyGroup>
-</Project>

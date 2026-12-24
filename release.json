@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "source": "4807480a6e1a021cacb4d8b8773fd5d0b9b28334",
+  "packages": {
+    "YuriSync.Client.0.1.0.nupkg": "70508a496c0032f34f9375b3f5b2fd3ed69acfc208ed902a52a60e4c30e32302",
+    "YuriSync.Core.0.1.0.nupkg": "31d297b80f675965690395b7e8b75a3eb3a26d978f9690282635820f4f151f06",
+    "YuriSync.Gns.0.1.0.nupkg": "053248c25d188bee2c753cf386bcf687403384f741eec81ca7640651627c988d",
+    "YuriSync.Gns.Server.0.1.0.nupkg": "674dbcbf6f210e7a9ef2f2980eb3ea7c6eb6ecbee992aa32beb24cc52811522a",
+    "YuriSync.Tcp.0.1.0.nupkg": "421391ce819dff51789236873534b2b54559b6a6399cdf51a54fb3167d7484f4"
+  }
+}

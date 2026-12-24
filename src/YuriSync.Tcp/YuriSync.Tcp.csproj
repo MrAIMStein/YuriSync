@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <IsPackable>true</IsPackable>
-    <Description>YuriSync 本机联调传输和测试客户端。</Description>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../YuriSync.Core/YuriSync.Core.csproj" />
-  </ItemGroup>
-</Project>
